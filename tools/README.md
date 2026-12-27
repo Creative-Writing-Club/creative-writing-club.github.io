@@ -20,3 +20,16 @@ Importer validation as run on 2026-11-11 (fresh clone of v1.1.0, Node 22.23.4):
     node setup/build-stories.mjs        # -> 500 story pages written
     NODE_OPTIONS=--max-old-space-size=8192 node tests/run.mjs pages content tags wxr   # pass
     git checkout site/published-content.js site/story-url.js && git clean -f site/stories
+
+Full suite against the same archive, as run on 2026-12-27 (Node 22.23.5, 2 cores,
+7 GB), without touching the checkout — the published file is the bundle wrapped in
+the editor's `published-content.js` header, loaded through `FE_PUBLISHED`:
+
+    { printf '%s\n' "// ====" "//  PUBLISHED CONTENT — exported from the editor's Publish panel." "// ===="; \
+      printf 'window.WL_PUBLISHED = '; cat /tmp/bundle-500.json; printf ';\n'; } > /tmp/published-500.js
+    FE_ISOLATE_JSON=measurements/suite-archive-500.json \
+      FE_PUBLISHED=/tmp/published-500.js node tests/run.mjs --isolate
+    FE_ISOLATE_JSON=measurements/suite-placeholder.json node tests/run.mjs --isolate   # the same, shipped placeholder
+
+`measurements/suite-archive-500.json` and `suite-placeholder.json` hold the per-suite
+status, check count, wall time and peak RSS from those two runs.

@@ -4,6 +4,8 @@
 npm install     # once — pulls jsdom, the only dependency
 npm test        # run everything
 node tests/run.mjs sports articles    # run named suites
+node tests/run.mjs --isolate          # one process per suite; prints time and peak memory
+FE_PUBLISHED=/tmp/published-500.js node tests/run.mjs --isolate   # against a published archive
 ```
 
 The site itself has **no build step and no runtime dependencies**. jsdom is a dev
@@ -123,6 +125,21 @@ interaction, which is what `check.clean` inspects.
 school's deployment may ship none, so no test may assume articles exist. Any
 test that needs article rows must create them — `seedArticles(window)` does it,
 and no-ops when the site already has content.
+
+**Run it against a populated archive before a release.** `npm test` runs with the
+shipped placeholder `published-content.js`, so nothing in it has published
+content. `FE_PUBLISHED=<file>` loads that file in place of the committed one on
+every page without touching the checkout; `--isolate` runs each suite in its own
+node process (`--heap=<MiB>`, default 4096) because 26 suites each loading a
+large snapshot do not fit one default heap. The harness treats a suite that
+seeds content keys as a browser that already applied the snapshot and then
+edited on top of it, which is the real state those suites model. A suite that
+needs its *own* published file passes `published: js` to `loadPage`. The
+500-story synthetic archive in `tools/README.md` is the one the paper reports;
+two defects that only show with a snapshot installed (every editor browser
+told it had unpublished drafts; shared editing pushing a freshly applied
+snapshot back over the store) were found this way and are pinned in the
+`publish` and `sync` suites.
 
 **A passing test proves nothing until you've seen it fail.** Both regression
 tests above were verified by reintroducing the original bug and confirming the

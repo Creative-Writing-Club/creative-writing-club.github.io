@@ -5,6 +5,23 @@ All notable changes to First Edition are listed here. The format follows
 
 ## [Unreleased]
 
+Found by running the whole test suite against a 500-story published archive, which
+had never been done (the paper's §VI-D reported only four suites passing on it).
+
+- Fixed: with any `published-content.js` committed, every editor browser was told it
+  had unpublished drafts and nagged to take a backup, forever, because "unpublished"
+  was counted as "any content key in localStorage" and applying the snapshot fills
+  those keys. `WLBundle.unpublished()` now compares each key to the published
+  snapshot; the Content panel, backup nag and Schedule banner use it
+- Fixed: shared editing treated a freshly applied published snapshot as this browser's
+  unsent work — it refused co-editors' newer versions of those keys on pull and pushed
+  the snapshot back over the shared store. Applying a snapshot now also records it as
+  the sync baseline
+- Tests: `node tests/run.mjs --isolate` (one process per suite, `--heap=<MiB>`) and
+  `FE_PUBLISHED=<file>` to run every suite against a published archive without
+  touching the checkout; `loadPage(…, { published: js })` for a suite's own file;
+  regression tests for both fixes in `publish` and `sync` (1,151 → 1,160 checks)
+
 ## [1.1.0] — 2026-10-18 — DOI: https://doi.org/10.5281/zenodo.23456010
 
 The fixes promised in Section 9 of the report. Lighthouse on the home, section and

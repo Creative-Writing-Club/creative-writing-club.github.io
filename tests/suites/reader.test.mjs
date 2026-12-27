@@ -103,9 +103,7 @@ export async function run() {
 
     // Exactly what committing that file and loading any page does: the script
     // runs in <head>, content-bundle.js applies it, the page renders.
-    const reader = await loadPage("news.html", { editor: false, beforeParse: w => {
-      w.eval(js);
-    }});
+    const reader = await loadPage("news.html", { editor: false, published: js });
 
     check.ok("a reader with no local edits sees the published story",
       reader.document.body.textContent.includes("Filed Before The Bell"),
@@ -115,9 +113,7 @@ export async function run() {
     check.clean("the published page renders clean", reader);
 
     // Loading it twice must not double-apply or wipe the reader's own state.
-    const again = await loadPage("news.html", { editor: false, beforeParse: w => {
-      w.eval(js);
-    }});
+    const again = await loadPage("news.html", { editor: false, published: js });
     check.ok("re-loading the same published version is stable",
       again.document.body.textContent.includes("Filed Before The Bell"));
     check.clean("no errors on a second load", again);

@@ -280,6 +280,64 @@ export async function run() {
       "sync.js was loaded on a reader page");
   }
 
+  // ===== A committed snapshot is agreed content, not this browser's edits =====
+  //  Applying published-content.js writes every published key, and the merge
+  //  rule compares keys against the sync baseline. Left as it was, a browser
+  //  that had just applied a new snapshot treated the whole snapshot as unsent
+  //  local work: it refused co-editors' newer versions on pull and pushed the
+  //  snapshot back over the shared store. Found by running the suite against a
+  //  500-story published archive.
+  {
+    const author = await loadPage("editor-content.html");
+    author.window.WLArticles.save("in-the-snapshot", {
+      title: "In the published snapshot", section: "News", body: ["Published."],
+    });
+    const js = author.window.WLBundle.toPublishedJS();
+
+    // The shared store has moved on since the snapshot: a co-editor added one.
+    const server = newServer({
+      wl_articles_custom: {
+        "in-the-snapshot": { title: "In the published snapshot", section: "News", body: ["Published."] },
+        "after-the-snapshot": { title: "Added after publishing", section: "News", body: ["Newer."] },
+      },
+    });
+    const ctx = await loadPage("editor-content.html", {
+      published: js,
+      beforeParse(w) {
+        w.WL_SYNC_TEST = server;
+        w.fetch = (url, opts = {}) => {
+          const method = (opts.method || "GET").toUpperCase();
+          server.calls.push({ url: String(url), method, body: opts.body ? JSON.parse(opts.body) : null });
+          if (method === "GET") {
+            return Promise.resolve({ ok: true, status: 200,
+              json: () => Promise.resolve({ version: server.version, data: server.data }) });
+          }
+          const changes = (opts.body ? JSON.parse(opts.body) : {}).changes || {};
+          Object.keys(changes).forEach(k => { if (changes[k] === null) delete server.data[k]; else server.data[k] = changes[k]; });
+          server.version++;
+          return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ version: server.version }) });
+        };
+      },
+    });
+    opened.push(ctx);
+    ctx.window.WL_CONFIG.sync = { endpoint: "https://paper.example.workers.dev", key: "test-key" };
+
+    await ctx.window.WLSync.pushNow();
+    check.ok("a freshly applied snapshot is not pushed back to the shared store",
+      !server.calls.some(c => c.method === "PUT"),
+      server.calls.filter(c => c.method === "PUT").map(c => Object.keys(c.body.changes || {}).join("+")).join(" | "));
+
+    await ctx.window.WLSync.pullNow();
+    await settle();
+    check.ok("and the co-editor's newer article arrives over it",
+      !!ctx.window.WLArticles.getById("after-the-snapshot"),
+      Object.keys(ctx.window.WLArticles.getAll()).join(", "));
+    check.ok("while the published one is still there",
+      !!ctx.window.WLArticles.getById("in-the-snapshot"));
+    check.ok("and the shared store still has both",
+      !!(server.data.wl_articles_custom || {})["after-the-snapshot"]);
+  }
+
   opened.forEach(c => c.close());
   return check;
 }

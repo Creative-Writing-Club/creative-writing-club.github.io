@@ -193,7 +193,7 @@
   // a plan that reaches nobody, whatever times it carries.
   function renderUnpublished() {
     const el = document.getElementById("sched-unpublished");
-    const drafts = window.WLBundle ? WLBundle.summary().keys : 0;
+    const drafts = window.WLBundle ? WLBundle.unpublished().length : 0;
     if (!drafts) { el.hidden = true; return; }
     el.hidden = false;
     el.innerHTML = "<strong>Not published yet.</strong> This browser has changes " +

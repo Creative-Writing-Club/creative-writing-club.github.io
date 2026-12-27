@@ -147,6 +147,37 @@ window.WLBundle = (function () {
     return { keys: keys.length, bytes: toJSON().length };
   }
 
+  // Content keys whose value differs from the committed published snapshot
+  // (added, changed, or removed since it). With no snapshot committed, every
+  // content key is unpublished. This, not the raw key count, is what "drafts
+  // readers have never received" means once a published-content.js exists:
+  // applying that file fills the same keys, and that is not a draft.
+  function unpublished() {
+    var pub = window.WL_PUBLISHED;
+    var pubData = (pub && isBundleFormat(pub.format) && pub.data && typeof pub.data === "object") ? pub.data : {};
+    var norm = function (v) { return typeof v === "string" ? v : JSON.stringify(v); };
+    var out = [];
+    var seen = {};
+    contentKeys().forEach(function (k) {
+      seen[k] = 1;
+      var mine = localStorage.getItem(k);
+      var theirs = (k in pubData) ? norm(pubData[k]) : undefined;
+      if (theirs === undefined || !sameJSON(mine, theirs)) out.push(k);
+    });
+    Object.keys(pubData).forEach(function (k) {
+      if (isContentKey(k) && !seen[k]) out.push(k);     // published, deleted here
+    });
+    return out;
+  }
+
+  // Two stored values are the same content if they parse to the same JSON,
+  // whatever their whitespace; a value that isn't JSON compares as text.
+  function sameJSON(a, b) {
+    if (a === b) return true;
+    try { return JSON.stringify(JSON.parse(a)) === JSON.stringify(JSON.parse(b)); }
+    catch (e) { return false; }
+  }
+
   // ── Published content (the reader-apply half of publishing) ───────────────
   //  A committed published-content.js sets window.WL_PUBLISHED to a bundle.
   //  applyPublished() seeds it into localStorage on page load so every reader
@@ -170,12 +201,20 @@ window.WLBundle = (function () {
     try { already = localStorage.getItem(MARKER); } catch (e) { return false; }
     if (already === sig) return false;   // this published version is already in place
     contentKeys().forEach(function (k) { localStorage.removeItem(k); });
+    var baseline = {};
     Object.keys(pub.data).forEach(function (k) {
       if (!isContentKey(k)) return;      // a published file can't smuggle a session key
       var v = pub.data[k];
-      localStorage.setItem(k, typeof v === "string" ? v : JSON.stringify(v));
+      var stored = typeof v === "string" ? v : JSON.stringify(v);
+      localStorage.setItem(k, stored);
+      baseline[k] = stored;
     });
     try { localStorage.setItem(MARKER, sig); } catch (e) {}
+    // The snapshot is agreed content, not this browser's edits. Without this,
+    // shared editing (sync.js) would see every published key as unsent local
+    // work: refuse co-editors' newer versions of them on pull, and push the
+    // whole snapshot back over the shared store. Same format sync.js keeps.
+    try { localStorage.setItem("wl_sync_baseline", JSON.stringify(baseline)); } catch (e) {}
     fireAll();
     return true;
   }
@@ -260,7 +299,7 @@ window.WLBundle = (function () {
         el.style.cssText = "margin:10px 0 0;font-size:13px;line-height:1.5;";
         host.appendChild(el);
       }
-      if (!summary().keys) { el.textContent = ""; return; }   // nothing to lose
+      if (!unpublished().length) { el.textContent = ""; return; }   // nothing to lose
 
       var days = daysSinceBackup();
       var stale = days === null || days >= NAG_AFTER_DAYS;
@@ -273,9 +312,9 @@ window.WLBundle = (function () {
     }
 
     function refresh() {
-      var s = summary();
-      setStatus(s.keys
-        ? (s.keys + " draft item group" + (s.keys === 1 ? "" : "s") + " in this browser. Publish to make them live for readers, or download to transfer.")
+      var n = unpublished().length;
+      setStatus(n
+        ? (n + " draft item group" + (n === 1 ? "" : "s") + " in this browser. Publish to make them live for readers, or download to transfer.")
         : "No local edits — this browser shows the published content.");
       renderNag();
     }
@@ -331,7 +370,7 @@ window.WLBundle = (function () {
 
   return {
     snapshot: snapshot, toJSON: toJSON, load: load, clearAll: clearAll,
-    download: download, summary: summary, isContentKey: isContentKey,
+    download: download, summary: summary, unpublished: unpublished, isContentKey: isContentKey,
     merge: merge,
     applyPublished: applyPublished, toPublishedJS: toPublishedJS, downloadPublished: downloadPublished,
     FORMAT: FORMAT, VERSION: VERSION, isBundleFormat: isBundleFormat,

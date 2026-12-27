@@ -211,5 +211,37 @@ export async function run() {
       !ctx.window.WLBundle.isContentKey("wl_last_backup"));
   }
 
+  // ===== Published content is not a draft =====
+  //  Once a published-content.js is committed, applying it fills the same
+  //  localStorage keys an editor's drafts use. Counting those keys called every
+  //  fresh editor browser "unpublished" forever, with a backup nag to match. It
+  //  only showed with a populated snapshot installed, which the suite had never
+  //  run against. What is unpublished is what differs from the snapshot.
+  {
+    const editor = await loadPage("editor-content.html");
+    editor.window.WLArticles.save("already-published", {
+      title: "Already On The Site", section: "News", body: ["Committed last week."],
+    });
+    const js = editor.window.WLBundle.toPublishedJS();
+
+    const fresh = await loadPage("editor-content.html", { published: js });
+    const nag = fresh.$("#wl-backup-nag");
+    check.ok("a browser that applied the published snapshot is not nagged about a backup",
+      !nag || nag.textContent.trim() === "", nag && nag.textContent);
+    const status = fresh.$("#wl-publish-status");
+    check.ok("and the panel says it shows the published content",
+      status && /No local edits/.test(status.textContent), status && status.textContent);
+
+    const plan = await loadPage("editor-schedule.html", { published: js });
+    const banner = plan.$("#sched-unpublished");
+    check.ok("and the Schedule tab does not warn about unpublished work",
+      banner && banner.hidden);
+
+    const unpublished = () => fresh.window.WLBundle.unpublished ? fresh.window.WLBundle.unpublished() : null;
+    check.equal("the bundle reports nothing unpublished", unpublished(), []);
+    fresh.window.WLArticles.save("new-draft", { title: "Not yet", section: "News", body: ["Draft."] });
+    check.equal("an edit on top of it is the one unpublished thing", unpublished(), ["wl_articles_custom"]);
+  }
+
   return check;
 }

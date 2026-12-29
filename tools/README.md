@@ -33,3 +33,18 @@ the editor's `published-content.js` header, loaded through `FE_PUBLISHED`:
 
 `measurements/suite-archive-500.json` and `suite-placeholder.json` hold the per-suite
 status, check count, wall time and peak RSS from those two runs.
+
+## Dec. 28, 2026 checks
+
+- `two-editor-samekey.mjs` — two simulated editors each add a different article
+  and push to a fake shared store that replaces whole keys, as the Worker does.
+  Result (`measurements/two-editor-samekey.json`): the first editor's article is
+  lost, because every custom article lives in the one `wl_articles_custom` key.
+  This defect is not fixed.
+- `storage-limit.py` — loads the site in headless Chrome (Playwright) with
+  synthetic snapshots of 500 to 4,000 stories (`make-synthetic-wxr.mjs N`, then
+  `import-wxr.mjs`, wrapped as `window.WL_PUBLISHED = ...;` in `pubN.js`) and
+  records what reached `localStorage`, plus when the opening animation was
+  removed. Result (`measurements/storage-limit.json`, Chrome 159): 2,500 stories
+  apply, 3,000 fail with a quota error and readers see only the shipped stories.
+  Paths at the top of the script point at a checkout of the site to serve.

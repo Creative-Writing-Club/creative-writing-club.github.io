@@ -40,7 +40,8 @@ status, check count, wall time and peak RSS from those two runs.
   and push to a fake shared store that replaces whole keys, as the Worker does.
   Result (`measurements/two-editor-samekey.json`): the first editor's article is
   lost, because every custom article lives in the one `wl_articles_custom` key.
-  This defect is not fixed.
+  Fixed afterwards by a three-way merge (`setup/worker/merge.js`, `site/sync.js`);
+  `measurements/two-editor-samekey-after-fix.json` is the same script after the fix.
 - `storage-limit.py` — loads the site in headless Chrome (Playwright) with
   synthetic snapshots of 500 to 4,000 stories (`make-synthetic-wxr.mjs N`, then
   `import-wxr.mjs`, wrapped as `window.WL_PUBLISHED = ...;` in `pubN.js`) and

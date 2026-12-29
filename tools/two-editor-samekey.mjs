@@ -1,8 +1,9 @@
 import { loadPage } from "../tests/harness.mjs";
+import { applyChanges } from "../setup/worker/merge.js";
 async function editorWith(server){
   const ctx=await loadPage("editor-content.html",{beforeParse(w){w.WL_SYNC_TEST=server;w.fetch=(url,opts={})=>{const m=(opts.method||"GET").toUpperCase();
     if(m==="GET")return Promise.resolve({ok:true,status:200,json:()=>Promise.resolve({version:server.version,data:JSON.parse(JSON.stringify(server.data))})});
-    const ch=(opts.body?JSON.parse(opts.body):{}).changes||{};Object.keys(ch).forEach(k=>{if(ch[k]===null)delete server.data[k];else server.data[k]=ch[k];});server.version++;
+    const sent=opts.body?JSON.parse(opts.body):{};applyChanges(server.data,sent.changes||{},sent.base);server.version++;
     return Promise.resolve({ok:true,status:200,json:()=>Promise.resolve({version:server.version})});};}});
   ctx.window.WL_CONFIG.sync={endpoint:"https://paper.example.workers.dev",key:"k"};return ctx;}
 const settle=()=>new Promise(r=>setTimeout(r,40));

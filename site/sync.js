@@ -74,6 +74,50 @@ window.WLSync = (function () {
     return out;
   }
 
+  // ── The three-way merge ───────────────────────────────────────────────────
+  //  The same function the Worker runs (setup/worker/merge.js); a test compares
+  //  the two. It applies only the entries THIS browser changed on top of what
+  //  the shared store holds, so two editors adding different articles — which
+  //  live in one key — no longer erase each other.
+  function isMap(v) { return v !== null && typeof v === "object" && !Array.isArray(v); }
+  function same(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+  function isList(v) {
+    return Array.isArray(v) && v.every(function (x) { return x === null || typeof x !== "object"; });
+  }
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+
+  function merge3(base, mine, theirs) {
+    // Maps keyed by id: articles, videos, writers, and the like.
+    if (isMap(mine) && isMap(theirs) && (base === undefined || base === null || isMap(base))) {
+      var b = base || {};
+      var out = {};
+      Object.keys(theirs).forEach(function (id) { out[id] = theirs[id]; });
+      var ids = {};
+      Object.keys(b).forEach(function (id) { ids[id] = 1; });
+      Object.keys(mine).forEach(function (id) { ids[id] = 1; });
+      Object.keys(ids).forEach(function (id) {
+        var inMine = has(mine, id), inBase = has(b, id);
+        if (inMine && (!inBase || !same(mine[id], b[id]))) out[id] = mine[id];   // I added or edited it
+        else if (!inMine && inBase) delete out[id];                              // I deleted it
+      });
+      return out;
+    }
+    // Plain lists of ids: the deleted-articles list, for one.
+    if (isList(mine) && isList(theirs) && (base === undefined || base === null || isList(base))) {
+      var bl = base || [];
+      var added = mine.filter(function (x) { return bl.indexOf(x) === -1; });
+      var removed = bl.filter(function (x) { return mine.indexOf(x) === -1; });
+      if (!added.length && !removed.length) return same(mine, bl) ? theirs : mine;   // untouched, or a pure reorder
+      return theirs
+        .filter(function (x) { return removed.indexOf(x) === -1; })
+        .concat(added.filter(function (x) { return theirs.indexOf(x) === -1; }));
+    }
+    // Anything else (a string, a number, a list of objects) is one value: last write wins.
+    return mine;
+  }
+
+  function parsed(s) { try { return s === undefined ? undefined : JSON.parse(s); } catch (e) { return undefined; } }
+
   /** Keys this browser has changed since it last agreed with the server. */
   function localChanges() {
     var base = readBaseline();
@@ -128,7 +172,13 @@ window.WLSync = (function () {
           var mine = now[k];
           // Untouched here since the last sync? Then take theirs.
           var iChangedIt = mine !== undefined && mine !== base[k];
-          if (iChangedIt) return;                  // unsent local work wins
+          if (iChangedIt) {
+            // Unsent local work wins for the entries this browser touched;
+            // everything else in the key comes from the shared store.
+            var merged = merge3(parsed(base[k]), parsed(mine), remote[k]);
+            if (JSON.stringify(merged) !== mine) apply[k] = merged;
+            return;
+          }
           if (incoming === mine) return;           // already identical
           apply[k] = remote[k];
         });
@@ -164,7 +214,14 @@ window.WLSync = (function () {
     if (!Object.keys(changes).length) { setState("synced"); return Promise.resolve(true); }
 
     setState("syncing");
-    return request("PUT", { changes: changes }).then(function (res) {
+    // Send what this browser last agreed with the store for each changed key,
+    // so the store can tell which entries were changed here and merge the rest.
+    var agreed = readBaseline(), baseOut = {};
+    Object.keys(changes).forEach(function (k) {
+      var b = parsed(agreed[k]);
+      if (b !== undefined) baseOut[k] = b;
+    });
+    return request("PUT", { changes: changes, base: baseOut }).then(function (res) {
       if (!res.ok) {
         setState("error", res.status === 401 || res.status === 403
           ? "The shared store refused this editor key."
@@ -269,5 +326,6 @@ window.WLSync = (function () {
   return {
     isConfigured: isConfigured, status: status, start: start, stop: stop,
     pullNow: pullNow, pushNow: pushNow, localChanges: localChanges,
+    merge3: merge3,
   };
 })();

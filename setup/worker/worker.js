@@ -29,6 +29,8 @@
  *  SETUP: setup/worker/README.md
  * ============================================================================
  */
+import { applyChanges } from "./merge.js";
+
 
 const COMMIT_DEBOUNCE_MS = 120000;   // at most one commit every two minutes
 const CONTENT_KEY = "content";
@@ -59,13 +61,11 @@ export default {
 
       const stored = (await env.PAPER.get(CONTENT_KEY, { type: "json" })) || { version: 0, data: {} };
 
-      // Merge per key. Only what an editor actually changed is applied, so two
-      // people working at once do not overwrite each other's untouched work.
-      for (const [k, v] of Object.entries(changes)) {
-        if (!/^wl_/.test(k)) continue;              // content keys only
-        if (v === null) delete stored.data[k];
-        else stored.data[k] = v;
-      }
+      // Merge per key, and inside a key per entry: only what this editor
+      // actually changed is applied, so two people working at once do not
+      // overwrite each other's work — including two different articles, which
+      // share one key. See merge.js.
+      applyChanges(stored.data, changes, body && body.base);
       stored.version = (stored.version || 0) + 1;
       stored.updatedAt = new Date().toISOString();
       await env.PAPER.put(CONTENT_KEY, JSON.stringify(stored));

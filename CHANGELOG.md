@@ -3,6 +3,20 @@
 All notable changes to First Edition are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased — shared editing no longer drops a co-editor's new article
+
+- **Fixed:** with shared editing on, two editors who each added a different
+  article could lose one of them. Every custom article lives in one storage key,
+  and the shared store replaced that key whole, so the second editor to push
+  erased the first editor's story with no warning (found Dec. 28, 2026 by
+  `tools/two-editor-samekey.mjs`). The Worker (`setup/worker/merge.js`) and the
+  browser (`site/sync.js`) now do a three-way merge: an editor sends what it last
+  agreed with the store alongside its changes, and only the entries that editor
+  actually touched are applied. The same article edited by two people is still
+  last-write-wins. **If you run the Worker, redeploy it** (`wrangler deploy`).
+- Tests: 1,160 → 1,175 checks. The new ones were verified by reverting each half
+  of the fix and watching them fail.
+
 ## [Unreleased]
 
 Found by running the whole test suite against a 500-story published archive, which

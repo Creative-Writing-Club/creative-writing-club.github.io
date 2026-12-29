@@ -193,6 +193,25 @@ window.WLBundle = (function () {
     return (h >>> 0).toString(36);
   }
 
+  // ── Published content that does not fit in browser storage ───────────────
+  //  Every store reads with localStorage.getItem. When the published snapshot
+  //  is too large to store, the keys that did not fit are held here and served
+  //  from memory, for reading only, so a large archive still reaches readers.
+  var MEMORY = {}, memoryInstalled = false;
+  function readFromMemory() {
+    if (memoryInstalled) return;
+    memoryInstalled = true;
+    try {
+      var proto = Object.getPrototypeOf(localStorage);
+      var real = proto.getItem;
+      proto.getItem = function (k) {
+        var v = real.call(this, k);
+        if (v === null && this === localStorage && Object.prototype.hasOwnProperty.call(MEMORY, k)) return MEMORY[k];
+        return v;
+      };
+    } catch (e) { /* storage unavailable: nothing more to do */ }
+  }
+
   function applyPublished() {
     var pub = window.WL_PUBLISHED;
     if (!pub || !isBundleFormat(pub.format) || typeof pub.data !== "object" || !pub.data) return false;
@@ -201,14 +220,32 @@ window.WLBundle = (function () {
     try { already = localStorage.getItem(MARKER); } catch (e) { return false; }
     if (already === sig) return false;   // this published version is already in place
     contentKeys().forEach(function (k) { localStorage.removeItem(k); });
-    var baseline = {};
+    var baseline = {}, overflow = false;
     Object.keys(pub.data).forEach(function (k) {
       if (!isContentKey(k)) return;      // a published file can't smuggle a session key
       var v = pub.data[k];
       var stored = typeof v === "string" ? v : JSON.stringify(v);
-      localStorage.setItem(k, stored);
-      baseline[k] = stored;
+      try {
+        localStorage.setItem(k, stored);
+        baseline[k] = stored;
+      } catch (e) {
+        // Browser storage is full (about 5 MB per site). Before this, one
+        // oversized key threw here and readers were left with only the sample
+        // stories. Keep the value in memory instead, so the page still reads
+        // the whole published archive; see readFromMemory below.
+        try { localStorage.removeItem(k); } catch (e2) {}
+        MEMORY[k] = stored;
+        overflow = true;
+      }
     });
+    if (overflow) {
+      // Not marked as applied: the next page load has to do this again, because
+      // memory does not outlive the page. Editing an archive this large is not
+      // supported; the dashboard's storage warnings still apply.
+      readFromMemory();
+      fireAll();
+      return true;
+    }
     try { localStorage.setItem(MARKER, sig); } catch (e) {}
     // The snapshot is agreed content, not this browser's edits. Without this,
     // shared editing (sync.js) would see every published key as unsent local

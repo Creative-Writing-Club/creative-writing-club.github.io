@@ -3,7 +3,7 @@
 All notable changes to First Edition are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased — shared editing no longer drops a co-editor's new article
+## 1.2.0 — Dec. 29, 2026 — fixes found by testing an inherited archive
 
 - **Fixed:** with shared editing on, two editors who each added a different
   article could lose one of them. Every custom article lives in one storage key,
@@ -14,7 +14,22 @@ All notable changes to First Edition are listed here. The format follows
   agreed with the store alongside its changes, and only the entries that editor
   actually touched are applied. The same article edited by two people is still
   last-write-wins. **If you run the Worker, redeploy it** (`wrangler deploy`).
-- Tests: 1,160 → 1,175 checks. The new ones were verified by reverting each half
+- **Fixed:** a published archive too large for browser storage (3,000 synthetic
+  stories in Chrome 159) left readers with only the sample stories. Keys that do
+  not fit are now served from memory, for reading; 3,000 and 4,000 stories load
+  (`measurements/storage-limit-after-fix.json`). Editing an archive that large
+  is still not supported.
+- **Changed:** the opening animation types faster and leaves at once on any
+  click, key, scroll or touch. On a first visit it is gone about 2.3 s after
+  loading begins, down from about 3.7 s.
+- **Fixed:** the story-page workflow now starts the site deploy itself after it
+  commits new pages. A push made with the workflow's own token does not start
+  other workflows, so new story pages could wait for the next push.
+- **Added:** `tools/handoff-scripted.py`, a scripted handoff in standalone mode:
+  a clean browser with only the repository publishes, corrects and rolls back
+  (`measurements/handoff-scripted.json`, 17 of 17 checks; the outgoing editor's
+  unexported draft is lost, as expected).
+- Tests: 1,160 → 1,180 checks. The new ones were verified by reverting each half
   of the fix and watching them fail.
 
 ## [Unreleased]

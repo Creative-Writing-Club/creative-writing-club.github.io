@@ -2,9 +2,9 @@ cff-version: 1.2.0
 message: "If you use First Edition, please cite it using the metadata in this file."
 type: software
 title: "First Edition: a zero-build publishing platform for student newspapers"
-version: 1.1.1
+version: 1.2.0
 doi: 10.5281/zenodo.24636089
-date-released: 2026-11-28
+date-released: 2026-12-29
 license: MIT
 repository-code: "https://github.com/ariel-378/First-Edition"
 url: "https://ariel-378.github.io/First-Edition/"

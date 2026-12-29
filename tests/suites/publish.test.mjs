@@ -243,5 +243,34 @@ export async function run() {
     check.equal("an edit on top of it is the one unpublished thing", unpublished(), ["wl_articles_custom"]);
   }
 
+  // ===== A published archive too large for browser storage still reaches readers =====
+  //  Chrome keeps about 5 MB per site. A snapshot of 3,000 synthetic stories
+  //  threw on the one oversized key, and readers were left with only the
+  //  shipped sample stories (measured Dec. 28, 2026). The key is now held in
+  //  memory for reading instead.
+  {
+    const pub = "window.WL_PUBLISHED = " + JSON.stringify({ format: "newspaper-content-bundle", version: 1, data: {
+      wl_articles_custom: { "too-big": { title: "Too big to store", section: "News", body: ["Still readable."] } },
+      wl_brand: { name: "Overflow Times" } } }) + ";";
+    const full = (w) => {
+      const proto = Object.getPrototypeOf(w.localStorage), real = proto.setItem;
+      proto.setItem = function (k, v) {
+        if (k === "wl_articles_custom") { const e = new Error("quota"); e.name = "QuotaExceededError"; throw e; }
+        return real.call(this, k, v);
+      };
+    };
+    let page = null, threw = "";
+    try { page = await loadPage("index.html", { published: pub, beforeParse: full }); } catch (e) { threw = String(e); }
+    check.ok("the page loads when the published archive overflows storage", !!page, threw);
+    if (page) {
+      const got = page.window.WLArticles.getById("too-big");
+      check.equal("and the story that did not fit is still served to the reader", got && got.title, "Too big to store");
+      check.ok("and it sits alongside the rest of the list", Object.keys(page.window.WLArticles.getAll()).includes("too-big"));
+      check.equal("and it was not half-written to storage", page.window.localStorage.__proto__ && Object.prototype.hasOwnProperty.call(page.window.localStorage, "wl_articles_custom"), false);
+      check.equal("and the snapshot is not marked as applied, so the next page loads it again",
+        page.window.localStorage.getItem("wl_published_hash"), null);
+    }
+  }
+
   return check;
 }

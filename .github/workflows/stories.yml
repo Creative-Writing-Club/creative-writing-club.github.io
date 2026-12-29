@@ -22,6 +22,7 @@ on:
 
 permissions:
   contents: write
+  actions: write    # to start the deploy below
 
 concurrency:
   # The service can commit twice in quick succession. Let the newer run win
@@ -42,7 +43,9 @@ jobs:
       - name: Generate story pages
         run: node setup/build-stories.mjs
 
-      - name: Commit them if anything changed
+      - name: Commit them if anything changed, then deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ -z "$(git status --porcelain)" ]; then
             echo "Story pages already up to date."
@@ -55,7 +58,13 @@ jobs:
           # A push can lose a race with the publishing service. Rebase and retry
           # rather than failing and leaving new stories without pages.
           for i in 1 2 3; do
-            git push && exit 0
+            if git push; then
+              # A push made with the workflow's own token does not start other
+              # workflows, so the deploy would never see these new pages.
+              # Starting it by hand is allowed, and is what puts them live.
+              gh workflow run pages.yml --ref main
+              exit 0
+            fi
             git pull --rebase --autostash origin main || exit 1
           done
           exit 1

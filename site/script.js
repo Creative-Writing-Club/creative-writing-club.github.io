@@ -41,8 +41,8 @@ function wlBrand() {
   const brand = wlBrand();
   const title = brand.name || "The Student Times";
   const mark = brand.splashMark || "PRESS";
-  const TYPE_START = 1.0;   // seconds before the first letter appears
-  const TYPE_STEP  = 0.07;  // seconds between each letter
+  const TYPE_START = 0.3;   // seconds before the first letter appears
+  const TYPE_STEP  = 0.035; // seconds between each letter
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const letters = [...title].map((ch, i) => {
     const delay = (TYPE_START + i * TYPE_STEP).toFixed(3);
@@ -62,9 +62,19 @@ function wlBrand() {
   // Derive the hold from the title length so a longer paper name isn't cut off
   // mid-type, then fade out ~0.35s after it settles.
   const lastLetter = (TYPE_START + Math.max(0, title.length - 1) * TYPE_STEP + 0.25) * 1000;
-  const fadeAt = lastLetter + 350;
-  setTimeout(() => splash.classList.add("fade-out"), fadeAt);
-  setTimeout(() => { if (splash.parentNode) splash.remove(); }, fadeAt + 800);
+  const fadeAt = lastLetter + 200;
+  // The splash covers the page, so it must never keep a reader waiting: it
+  // leaves on its own after the name is typed, or at once on any input.
+  let gone = false;
+  const leave = () => {
+    if (gone) return;
+    gone = true;
+    splash.classList.add("fade-out");
+    setTimeout(() => { if (splash.parentNode) splash.remove(); }, 800);
+    ["pointerdown", "keydown", "wheel", "touchstart"].forEach((e) => window.removeEventListener(e, leave, true));
+  };
+  setTimeout(leave, fadeAt);
+  ["pointerdown", "keydown", "wheel", "touchstart"].forEach((e) => window.addEventListener(e, leave, { capture: true, passive: true }));
 })();
 
 // Dynamic dateline: today's date in the masthead. brand.js/text-editor.js own

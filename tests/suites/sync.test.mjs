@@ -11,6 +11,7 @@
 // browser changed, and never let an incoming change overwrite an edit that
 // hasn't been sent yet.
 import { loadPage, Check } from "../harness.mjs";
+import { applyChanges, merge3 } from "../../setup/worker/merge.js";
 
 const opened = [];
 
@@ -34,11 +35,10 @@ async function editorWith(server, storage = {}) {
             json: () => Promise.resolve({ version: server.version, data: server.data }),
           });
         }
-        const changes = (opts.body ? JSON.parse(opts.body) : {}).changes || {};
-        Object.keys(changes).forEach(k => {
-          if (changes[k] === null) delete server.data[k];
-          else server.data[k] = changes[k];
-        });
+        // The fake store runs the Worker's own merge (setup/worker/merge.js),
+        // so these tests exercise what a deployed Worker would do.
+        const sent = opts.body ? JSON.parse(opts.body) : {};
+        applyChanges(server.data, sent.changes || {}, server.legacy ? undefined : sent.base);
         server.version++;
         return Promise.resolve({
           ok: true, status: 200,
@@ -112,6 +112,98 @@ export async function run() {
       !sent.includes("wl_videos_custom"), sent.join(", "));
     check.ok("and nothing outside articles is sent at all",
       sent.every(k => k.startsWith("wl_articles")), sent.join(", "));
+  }
+
+  // ===== Two editors, two different articles, one shared key =====
+  //  Every custom article lives in wl_articles_custom. The store used to
+  //  replace that key whole, so the second editor to push erased the first
+  //  editor's new story, with no warning to either (found Dec. 28, 2026).
+  for (const pullFirst of [false, true]) {
+    const server = newServer({ wl_articles_custom: { base: { title: "Base", section: "News", body: ["b"] } } });
+    const A = await editorWith(server), B = await editorWith(server);
+    await A.window.WLSync.pullNow(); await B.window.WLSync.pullNow(); await settle();
+    A.window.WLArticles.save("x", { title: "X by A", section: "News", body: ["x"] });
+    B.window.WLArticles.save("y", { title: "Y by B", section: "News", body: ["y"] });
+    await A.window.WLSync.pushNow(); await settle();
+    if (pullFirst) { await B.window.WLSync.pullNow(); await settle(); }
+    await B.window.WLSync.pushNow(); await settle();
+    const held = Object.keys(server.data.wl_articles_custom).sort().join(",");
+    const how = pullFirst ? " (second editor pulled first)" : " (second editor pushed without pulling)";
+    check.equal("two editors adding different articles both keep their story" + how, held, "base,x,y");
+    if (pullFirst) check.ok("and the second editor has received the first editor's story",
+      !!B.window.WLArticles.getById("x"), Object.keys(B.window.WLArticles.getAll()).join(","));
+    await A.window.WLSync.pullNow(); await settle();
+    check.ok("and the first editor receives the second editor's story" + how,
+      !!A.window.WLArticles.getById("y") && !!A.window.WLArticles.getById("x"));
+    const C = await editorWith(server);
+    await C.window.WLSync.pullNow(); await settle();
+    check.ok("and a third browser sees both" + how,
+      !!C.window.WLArticles.getById("x") && !!C.window.WLArticles.getById("y"));
+  }
+
+  // ===== The same article edited twice is still last-write-wins, and nothing else is touched =====
+  {
+    const server = newServer({ wl_articles_custom: {
+      shared: { title: "Shared", section: "News", body: ["s"] },
+      other: { title: "Other", section: "News", body: ["o"] } } });
+    const A = await editorWith(server), B = await editorWith(server);
+    await A.window.WLSync.pullNow(); await B.window.WLSync.pullNow(); await settle();
+    A.window.WLArticles.save("shared", { title: "Shared, by A", section: "News", body: ["s"] });
+    B.window.WLArticles.save("shared", { title: "Shared, by B", section: "News", body: ["s"] });
+    await A.window.WLSync.pushNow(); await settle();
+    await B.window.WLSync.pushNow(); await settle();
+    check.equal("two edits to the same article: the later push wins",
+      server.data.wl_articles_custom.shared.title, "Shared, by B");
+    check.equal("and the article neither touched is unchanged",
+      server.data.wl_articles_custom.other.title, "Other");
+  }
+
+  // ===== One editor removes an article while another adds one =====
+  {
+    const server = newServer({ wl_articles_custom: {
+      doomed: { title: "Doomed", section: "News", body: ["d"] },
+      keep: { title: "Keep", section: "News", body: ["k"] } } });
+    const A = await editorWith(server), B = await editorWith(server);
+    await A.window.WLSync.pullNow(); await B.window.WLSync.pullNow(); await settle();
+    A.window.WLArticles.remove("doomed");
+    B.window.WLArticles.save("fresh", { title: "Fresh", section: "News", body: ["f"] });
+    await A.window.WLSync.pushNow(); await settle();
+    await B.window.WLSync.pushNow(); await settle();
+    const held = Object.keys(server.data.wl_articles_custom).sort().join(",");
+    check.equal("a removal by one editor and an addition by another both hold", held, "fresh,keep");
+  }
+
+  // ===== The Worker's merge and the browser's are the same function =====
+  {
+    const ctx = await loadPage("editor-content.html"); opened.push(ctx);
+    const browser = ctx.window.WLSync.merge3;
+    const cases = [
+      [{ a: 1 }, { a: 1, x: 2 }, { a: 1, y: 3 }],
+      [{ a: 1, b: 2 }, { a: 1 }, { a: 1, b: 2, y: 3 }],
+      [{ a: { t: 1 } }, { a: { t: 2 } }, { a: { t: 3 }, y: 1 }],
+      [undefined, { x: 1 }, { y: 2 }],
+      [["a"], ["a", "x"], ["a", "y"]],
+      [["a", "b"], ["a"], ["a", "b", "y"]],
+      [["a", "b"], ["b", "a"], ["a", "b"]],
+      ["one", "two", "three"],
+      [[{ n: 1 }], [{ n: 2 }], [{ n: 3 }]],
+    ];
+    const differ = cases.filter(([b, m, t]) =>
+      JSON.stringify(browser(b, m, t)) !== JSON.stringify(merge3(b, m, t)));
+    check.equal("the browser and the Worker merge every case identically", differ.length, 0);
+    check.equal("an entry added on each side survives the merge",
+      JSON.stringify(merge3({ a: 1 }, { a: 1, x: 2 }, { a: 1, y: 3 })), JSON.stringify({ a: 1, y: 3, x: 2 }));
+    check.equal("two different ids added to a list both survive",
+      JSON.stringify(merge3(["a"], ["a", "x"], ["a", "y"])), JSON.stringify(["a", "y", "x"]));
+  }
+
+  // ===== An older client that sends no base still works as it did =====
+  {
+    const data = { wl_articles_custom: { theirs: { title: "T" } } };
+    applyChanges(data, { wl_articles_custom: { mine: { title: "M" } }, not_content: 1 }, undefined);
+    check.equal("without a base the key is replaced whole, as before",
+      Object.keys(data.wl_articles_custom).join(","), "mine");
+    check.ok("and a non-content key is still refused", !("not_content" in data));
   }
 
   // ===== One editor's save must not flatten another's =====

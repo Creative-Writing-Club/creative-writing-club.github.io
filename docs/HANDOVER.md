@@ -19,6 +19,7 @@ Ask the adviser (not the outgoing editor's laptop) for these four things.
 | Write access to the GitHub repository, on **your own** GitHub account | To publish. Never share or inherit someone else's login |
 | The newest backup file (`...bundle.json`) | To recover if something goes wrong |
 | The date this guide was last followed start to finish | To know how far to trust it |
+| Who owns the web address, and when it renews (section 9) | If the address lapses, the site disappears even though nothing is broken |
 
 The repository should belong to the school or the adviser, not to a student.
 If it belongs to a student who is leaving, ask the adviser to have it
@@ -101,5 +102,67 @@ That is the messaging app's copy, not the site.
    to remove yours.
 4. Have your successor follow this guide once while you watch and say nothing.
    Fix whatever confused them, and write today's date here.
+
+## 9. The web address: who owns it and how it is handed over
+
+The site has three owners, and they are usually three different accounts. A
+handover that passes on only the first one leaves the next editor unable to fix
+the other two.
+
+| What | Who should own it | What the next editor needs |
+|---|---|---|
+| The repository and its Pages settings | The school, club or adviser, as a GitHub organization | Their own account added with write access; one adult with admin access |
+| The domain name (for example `ourpaper.org`), bought from a registrar | The adviser or the organization, never a student's personal account or card | To know who that is, and the renewal date |
+| The DNS records that point the name at GitHub | Whoever owns the domain | Nothing day to day; the adviser needs the login |
+
+If the site uses the free address GitHub gives it
+(`name.github.io/repository/`), there is no domain to renew and no DNS to keep.
+That address belongs to whoever owns the repository, so moving the repository to
+another owner **changes the address** and breaks every link already shared.
+Decide who owns the repository before the first story is published.
+
+**Fill this in and keep it with the adviser, not in this file:**
+
+- Address readers use:
+- Registrar, and the name on that account:
+- Renewal date, and whether auto-renew is on:
+- Who pays, and from what:
+- Where DNS is managed (often the registrar):
+- GitHub owner of the repository, and who has admin access:
+- Is the domain verified in that owner's GitHub settings? (yes / no)
+
+Never write a password in this guide or in the repository.
+
+**When the address is a custom domain, three things must agree:**
+
+1. The custom domain entered under the repository's **Settings → Pages**.
+   Enter it there first, then set the DNS records the way GitHub's guide
+   "Managing a custom domain for your GitHub Pages site" describes. Only someone
+   with admin access to the repository can do this.
+2. The DNS records at the registrar.
+3. `siteUrl` in `site/config.js`. Story pages carry their own address for link
+   previews, and they get it from this line. If it is wrong, previews in
+   messages point at the wrong place. After changing it, publish again so the
+   story pages are rebuilt.
+
+Ask the owner to **verify the domain** in their GitHub account settings. If a
+Pages site is ever switched off while the domain still points at GitHub,
+someone else could put their own site on your address; verifying prevents that.
+The verification record has to stay in DNS.
+
+**At handover:**
+
+- The domain and the repository stay where they are. People are added and
+  removed; ownership does not move with each editor.
+- The adviser checks the renewal date and that auto-renew is on.
+- If the owner really must change (a club moving to a new adviser), transfer
+  the domain inside the registrar and the repository inside GitHub, then check
+  all three items above still agree, and open one old story link to confirm it
+  still works.
+
+**If the address stops working but GitHub shows green ticks:** it is almost
+always the domain. Check, in this order: has the registration lapsed, do the
+DNS records still exist, is the custom domain still entered under Settings →
+Pages. None of these can be fixed from the dashboard.
 
 **Last followed start to finish:** _not yet_

@@ -1,17 +1,8 @@
 // ============================================================================
-//  PUBLISHED CONTENT — exported from the editor's Publish panel.
-//  Commit this file to publish every current edit to all readers. It is
-//  applied on page load; readers refresh automatically when you re-publish.
+//  PUBLISHED CONTENT — placeholder.
+//
+//  No content has been published yet, so this file sets nothing and readers see
+//  the shipped defaults. In the editor's "Publish & transfer" panel, click
+//  "Download to publish" and commit the downloaded published-content.js over
+//  this file to publish every current edit to all readers.
 // ============================================================================
-window.WL_PUBLISHED = {
-  "format": "newspaper-content-bundle",
-  "version": 1,
-  "data": {
-    "wl_brand": {
-      "name": "Creative Writing Club",
-      "school": "",
-      "tagline": "Student Writing",
-      "splashMark": "WRITE"
-    }
-  }
-};

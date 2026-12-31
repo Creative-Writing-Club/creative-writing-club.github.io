@@ -7,10 +7,10 @@
 // ============================================================================
 window.WL_CONFIG = {
   // ── Names ────────────────────────────────────────────────────────────────
-  name: "The Wildcat Times",      // the masthead headline (and browser tab)
-  school: "East High School",          // shown in the dateline under the masthead
-  tagline: "Student Newspaper",   // dateline suffix, e.g. "Student Press Since 1998"
-  splashMark: "PRESS",            // the big word behind the name on the opening splash
+  name: "Creative Writing Club",      // the masthead headline (and browser tab)
+  school: "",          // shown in the dateline under the masthead
+  tagline: "Student Writing",   // dateline suffix, e.g. "Student Press Since 1998"
+  splashMark: "WRITE",            // the big word behind the name on the opening splash
 
   // ── Colors ───────────────────────────────────────────────────────────────
   //  `accent` is your school color (masthead rule, links, active nav, favicon).
@@ -45,7 +45,7 @@ window.WL_CONFIG = {
 
   // ── Favicon (the little tab icon) ─────────────────────────────────────────
   //  Either an object to auto-generate a lettered badge (recommended)…
-  favicon: { initials: "WT", bg: "#d11c22", fg: "#ffffff" },
+  favicon: { initials: "CW", bg: "#d11c22", fg: "#ffffff" },
   //  …or a path string to your own file, e.g. favicon: "my-logo.svg"
 
   // ── Footer contacts ──────────────────────────────────────────────────────

@@ -5,6 +5,8 @@ successor can rely on, so write down the dull days and the bad ones too.
 
 **Site address:**   **Launched:**   **Release at launch:**
 
+**Repository owner:**   **Domain owner and renewal date:**   **`siteUrl` in config.js matches the address:** yes / no
+
 | Date | Who | What happened (publish / correction / rollback / something broke / handover) | Story or page | Minutes it took | Needed help from | How it was checked |
 |---|---|---|---|---|---|---|
 | | | | | | | |
